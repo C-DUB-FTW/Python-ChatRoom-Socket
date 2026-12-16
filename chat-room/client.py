@@ -1,6 +1,8 @@
+import tkinter.filedialog
 from socket import *
 import customtkinter
 from threading import *
+import os
 
 customtkinter.set_appearance_mode("Light")
 customtkinter.set_default_color_theme("blue")
@@ -9,6 +11,8 @@ client = socket(AF_INET, SOCK_STREAM)
 ip = 'YOUR IP V4 ADDRESS'
 port = 55555
 client.connect((ip, port))
+
+CHUNK_SIZE = 65536
 
 
 class ToplevelWindow(customtkinter.CTkToplevel):
@@ -73,6 +77,9 @@ class App(customtkinter.CTk):
         self.entry = customtkinter.CTkEntry(self, placeholder_text="Type a message")
         self.entry.grid(row=3, column=1, columnspan=1, padx=(20, 0), pady=(20, 20), sticky="nsew")
 
+        self.send_file_button = customtkinter.CTkButton(self.sidebar_frame, text="Send File", command=self.send_file)
+        self.exit_button.grid(row=3, column=0, padx=20, pady=10)
+
         self.main_button_1 = customtkinter.CTkButton(master=self, text="Send", fg_color="transparent", border_width=2,
                                                      text_color=("gray10", "#DCE4EE"), command=self.send_message)
         self.main_button_1.grid(row=3, column=2, padx=(20, 20), pady=(20, 20), sticky="nsew")
@@ -125,6 +132,33 @@ class App(customtkinter.CTk):
             self.message_counter = self.message_counter + 1
             detailed_message = self.tabview.get() + "--" + message
             client.send(detailed_message.encode('utf8'))
+
+    def send_file(self):
+        file_path = tkinter.filedialog.askopenfilenames(title="Select File")
+        if not file_path:
+            return
+
+        target_tab = self.tabview.get()
+
+        for filepath in file_path:
+            filename = os.path.basename(filepath)
+            fsize = os.path.getsize(filepath)
+
+            header = f"FILE--{target_tab}--{filename}--{fsize}\n"
+            client.sendall(header.encode('utf8'))
+
+        label = customtkinter.CTkLabel(self.tabview.tab(target_tab), text=f"[sending {filename} ({fsize/1024/1024:.1f} MB)]\n",
+                                       width=840, font=customtkinter.CTkFont(size=14), text_color=("gray10", "#DCE4EE"), anchor="e")
+        label.grid(row=self.message_counter, column=1, columnspan=2, padx=(10, 10), sticky="nsew")
+        self.message_counter += 1
+
+        with open(file_path, 'rb') as f:
+            while True:
+                chunk = f.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                client.sendall(chunk)
+
 
     def recv_message(self):
         while True:
